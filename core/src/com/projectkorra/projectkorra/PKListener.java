@@ -142,12 +142,7 @@ import com.projectkorra.projectkorra.waterbending.passive.HydroSink;
 
 import net.md_5.bungee.api.ChatColor;
 import org.apache.commons.lang3.tuple.Pair;
-import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.Statistic;
+import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.enchantments.EnchantmentTarget;
@@ -210,6 +205,7 @@ import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
@@ -224,9 +220,14 @@ public class PKListener implements Listener {
 	private static final ArrayList<UUID> TOGGLED_OUT = new ArrayList<>(); // Stands for toggled = false while logging out.
 	private static final Set<Player> PLAYER_DROPPED_ITEM = new HashSet<>(); // Player dropped an item.
 	private static final Map<Player, Integer> JUMPS = new HashMap<>();
+	private List<Material> metalArmorTypes = new ArrayList<>();
 
 	public PKListener(final ProjectKorra plugin) {
 		this.plugin = plugin;
+		metalArmorTypes.add(Material.IRON_HELMET);
+		metalArmorTypes.add(Material.IRON_CHESTPLATE);
+		metalArmorTypes.add(Material.IRON_LEGGINGS);
+		metalArmorTypes.add(Material.IRON_BOOTS);
 	}
 
 	@EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
@@ -2060,6 +2061,19 @@ public class PKListener implements Listener {
 			return;
 		}
 
+		if (event.getEntityType().equals(EntityType.PLAYER)) {
+			Player player = (Player) event.getEntity();
+			if (CoreAbility.hasAbility(player, MetalClips.class)) {
+				ItemStack pickedUpItem = event.getItem().getItemStack();
+				if (!metalArmorTypes.contains(pickedUpItem.getType())) return;
+
+				MetalClips metalClips = CoreAbility.getAbility(player, MetalClips.class);
+				if (metalClips != null) {
+					metalClips.pickedUpItem(pickedUpItem);
+				}
+			}
+		}
+
 		if (event.getEntity() instanceof LivingEntity) {
 			LivingEntity lent = (LivingEntity) event.getEntity();
 
@@ -2081,6 +2095,19 @@ public class PKListener implements Listener {
 					event.getItem().remove();
 				}
 			}
+		}
+	}
+
+	@EventHandler
+	public void onItemDrop(PlayerDropItemEvent event) {
+		Player player = event.getPlayer();
+		if (!CoreAbility.hasAbility(player, MetalClips.class)) return;
+		ItemStack droppedItem = event.getItemDrop().getItemStack();
+		if (!metalArmorTypes.contains(droppedItem.getType())) return;
+
+		MetalClips metalClips = CoreAbility.getAbility(player, MetalClips.class);
+		if (metalClips != null) {
+			metalClips.droppedItem(droppedItem);
 		}
 	}
 
@@ -2251,19 +2278,30 @@ public class PKListener implements Listener {
 		TempBlock.removeAllInWorld(event.getWorld());
 	}
 
+	private List<String> customClothingDisplayNames = Arrays.asList("St. Patrick", "Rainbow Vomit", "Easter Token 2026", "Plushie");
 	@EventHandler
 	private void preventArmorSwap(PlayerInteractEvent event) {
-		//Prevents swapping armor pieces using right click while having TempArmor active, this will prevent Armor pieces from being duped/deleted.
-		if (event.getAction() == Action.LEFT_CLICK_AIR || event.getAction() == Action.LEFT_CLICK_BLOCK) return;
-		Player player = event.getPlayer();
+		if (event.getClickedBlock() == null) {
+			//Prevents swapping armor pieces using right click while having TempArmor active, this will prevent Armor pieces from being duped/deleted.
+			if (event.getAction() == Action.LEFT_CLICK_AIR || event.getAction() == Action.LEFT_CLICK_BLOCK) return;
+			Player player = event.getPlayer();
 
-		if (!EnchantmentTarget.WEARABLE.includes(player.getInventory().getItemInMainHand())
-				&& !EnchantmentTarget.ARMOR.includes(player.getInventory().getItemInMainHand())){
-			return;
-		}
+			if (!EnchantmentTarget.WEARABLE.includes(player.getInventory().getItemInMainHand())
+					&& !EnchantmentTarget.ARMOR.includes(player.getInventory().getItemInMainHand()))
+			{
+				if (player.getInventory().getItemInMainHand().hasItemMeta() && player.getInventory().getItemInMainHand().getItemMeta() != null) {
+					String tryingToEquipDisplayName = net.md_5.bungee.api.ChatColor.stripColor(player.getInventory().getItemInMainHand().getItemMeta().getDisplayName());
+					if (customClothingDisplayNames.stream().noneMatch(tryingToEquipDisplayName::contains)) {
+						return;
+					}
+				} else {
+					return;
+				}
+			}
 
-		if (TempArmor.hasTempArmor(player)){
-			event.setCancelled(true);
+			if (TempArmor.hasTempArmor(player)){
+				event.setCancelled(true);
+			}
 		}
 	}
 

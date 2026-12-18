@@ -1,13 +1,10 @@
 package com.projectkorra.projectkorra.earthbending.metal;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.projectkorra.projectkorra.Element;
+import com.projectkorra.projectkorra.ProjectKorra;
 import com.projectkorra.projectkorra.configuration.ConfigManager;
 import com.projectkorra.projectkorra.region.RegionProtection;
 import com.projectkorra.projectkorra.util.ChatUtil;
@@ -20,6 +17,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Skeleton;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.util.Vector;
 
 import com.projectkorra.projectkorra.command.Commands;
@@ -73,6 +71,14 @@ public class MetalClips extends MetalAbility {
 	private LivingEntity targetEntity;
 	private List<Item> trackedIngots;
 	private String actionBarMessage;
+	private TempArmor tempArmor;
+
+	PlayerInventory preFormInventory;
+	int numIronHelmetBeforeForm;
+	int numIronChestplateBeforeForm;
+	int numIronLeggingsBeforeForm;
+	int numIronBootsBeforeForm;
+	boolean waitOneTickFlag = false;
 
 	public MetalClips(final Player player, final int abilityType) {
 		super(player);
@@ -157,14 +163,23 @@ public class MetalClips extends MetalAbility {
 			final Player target = (Player) this.targetEntity;
 
 			final ItemStack[] metalArmor = new ItemStack[4];
-
 			metalArmor[2] = (this.metalClipsCount >= 1) ? new ItemStack(Material.IRON_CHESTPLATE) : null;
 			metalArmor[0] = (this.metalClipsCount >= 2) ? new ItemStack(Material.IRON_BOOTS) : null;
 			metalArmor[1] = (this.metalClipsCount >= 3) ? new ItemStack(Material.IRON_LEGGINGS) : null;
 			metalArmor[3] = (this.metalClipsCount >= 4) ? new ItemStack(Material.IRON_HELMET) : null;
 			ENTITY_CLIPS_COUNT.put(target, this.metalClipsCount);
-
-			new TempArmor(target, this, metalArmor);
+			// form armor code here
+			// this is called when they add a new clip or piece of armor
+			//
+			preFormInventory = player.getInventory();
+			List<ItemStack> inventory = Arrays.asList(preFormInventory.getStorageContents());
+			numIronHelmetBeforeForm = inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_HELMET)).mapToInt(ItemStack::getAmount).sum();
+			numIronChestplateBeforeForm = inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_CHESTPLATE)).mapToInt(ItemStack::getAmount).sum();
+			numIronLeggingsBeforeForm = inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_LEGGINGS)).mapToInt(ItemStack::getAmount).sum();
+			numIronBootsBeforeForm = inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_BOOTS)).mapToInt(ItemStack::getAmount).sum();
+			ProjectKorra.plugin.getServer().dispatchCommand(ProjectKorra.plugin.getServer().getConsoleSender(), "lp user " + targetEntity.getName() + " permission set essentials.hat false");
+			waitOneTickFlag = false;
+			tempArmor = new TempArmor(target, this, metalArmor);
 		} else {
 			final ItemStack[] metalarmor = new ItemStack[4];
 
@@ -181,9 +196,11 @@ public class MetalClips extends MetalAbility {
 	}
 
 	public void resetArmor() {
+		// and then any reset code here
 		if (this.targetEntity == null || !TempArmor.hasTempArmor(this.targetEntity) || this.targetEntity.isDead()) {
 			return;
 		}
+		ProjectKorra.plugin.getServer().dispatchCommand(ProjectKorra.plugin.getServer().getConsoleSender(), "lp user " + targetEntity.getName() + " permission unset essentials.hat");
 
 		for (final TempArmor tarmor : TempArmor.getTempArmorList(targetEntity)) {
 			tarmor.revert();
@@ -219,6 +236,38 @@ public class MetalClips extends MetalAbility {
 		}
 		this.bPlayer.addCooldown("MetalClips Crush", this.crushCooldown);
 		DamageHandler.damageEntity(this.targetEntity, this.player, this.crushDamage, this);
+	}
+
+	public void pickedUpItem(ItemStack item) {
+		switch (item.getType()) {
+			case IRON_HELMET -> numIronHelmetBeforeForm += item.getAmount();
+			case IRON_CHESTPLATE -> numIronChestplateBeforeForm += item.getAmount();
+			case IRON_LEGGINGS -> numIronLeggingsBeforeForm += item.getAmount();
+			case IRON_BOOTS -> numIronBootsBeforeForm += item.getAmount();
+		}
+	}
+
+	public void droppedItem(ItemStack item) {
+		switch (item.getType()) {
+			case IRON_HELMET -> numIronHelmetBeforeForm -= item.getAmount();
+			case IRON_CHESTPLATE -> numIronChestplateBeforeForm -= item.getAmount();
+			case IRON_LEGGINGS -> numIronLeggingsBeforeForm -= item.getAmount();
+			case IRON_BOOTS -> numIronBootsBeforeForm -= item.getAmount();
+		}
+	}
+
+	public List<ItemStack> checkInvForDupes(int numItemsCurrently, int numItemsBeforeForm, List<ItemStack> inventory, Material itemToCheck) {
+		List<ItemStack> itemsToRemove = new ArrayList<>();
+		if (numItemsCurrently > numItemsBeforeForm) {
+			int diff = numItemsCurrently - numItemsBeforeForm;
+			Optional<ItemStack> itemInInv = inventory.stream().filter(i -> i != null && i.getType().equals(itemToCheck)).findFirst();
+			if (itemInInv.isPresent()) {
+				ItemStack item = itemInInv.get();
+				item.setAmount(diff);
+				itemsToRemove.add(item);
+			}
+		}
+		return itemsToRemove;
 	}
 
 	@Override
@@ -436,6 +485,48 @@ public class MetalClips extends MetalAbility {
 					break;
 				}
 			}
+		}
+		if (isBeingWorn && waitOneTickFlag) {
+			if (targetEntity instanceof Player) {
+				// anti delete item and dupe check
+				Player targetPlayer = (Player) targetEntity;
+				PlayerInventory pInventory = targetPlayer.getInventory();
+				ItemStack[] armorItems = pInventory.getArmorContents();
+				List<ItemStack> itemsToReplace = new ArrayList<>();
+				if (armorItems[3] != null && armorItems[3].getType() != Material.IRON_HELMET) {
+					itemsToReplace.add(armorItems[3]);
+				}
+				if (armorItems[2] != null && armorItems[2].getType() != Material.IRON_CHESTPLATE) {
+					itemsToReplace.add(armorItems[2]);
+				}
+				if (armorItems[1] != null && armorItems[1].getType() != Material.IRON_LEGGINGS) {
+					itemsToReplace.add(armorItems[1]);
+				}
+
+				if (armorItems[0] != null && armorItems[0].getType() != Material.IRON_BOOTS) {
+					itemsToReplace.add(armorItems[0]);
+				}
+				if (!itemsToReplace.isEmpty()) {
+					for (ItemStack i : itemsToReplace) {
+						pInventory.addItem(i);
+					}
+					if (tempArmor != null) pInventory.setArmorContents(tempArmor.getNewArmor());
+				}
+				List<ItemStack> inventory = Arrays.asList(pInventory.getStorageContents());
+				int numIronHelmetsCurrently = inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_HELMET)).mapToInt(ItemStack::getAmount).sum();
+				int numIronChestplateCurrently = (int)inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_CHESTPLATE)).mapToInt(ItemStack::getAmount).sum();
+				int numIronLeggingsCurrently = (int)inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_LEGGINGS)).mapToInt(ItemStack::getAmount).sum();
+				int numIronBootsCurrently = (int)inventory.stream().filter(i -> i != null && i.getType().equals(Material.IRON_BOOTS)).mapToInt(ItemStack::getAmount).sum();
+				List<ItemStack> itemsToRemove = new ArrayList<>();
+				itemsToRemove.addAll(checkInvForDupes(numIronHelmetsCurrently, numIronHelmetBeforeForm, inventory, Material.IRON_HELMET));
+				itemsToRemove.addAll(checkInvForDupes(numIronChestplateCurrently, numIronChestplateBeforeForm, inventory, Material.IRON_CHESTPLATE));
+				itemsToRemove.addAll(checkInvForDupes(numIronLeggingsCurrently, numIronLeggingsBeforeForm, inventory, Material.IRON_LEGGINGS));
+				itemsToRemove.addAll(checkInvForDupes(numIronBootsCurrently, numIronBootsBeforeForm, inventory, Material.IRON_BOOTS));
+				for (ItemStack item : itemsToRemove) {
+					pInventory.removeItem(item);
+				}
+			}
+			if (!waitOneTickFlag) waitOneTickFlag = true;
 		}
 	}
 
