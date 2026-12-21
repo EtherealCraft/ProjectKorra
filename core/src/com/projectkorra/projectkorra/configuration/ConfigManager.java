@@ -116,6 +116,7 @@ public class ConfigManager {
 				config.addDefault("Board.Extras.IceSpikeField", Element.ICE.getColor().getName());
 			}
 
+			config.addDefault("Extras.FallDamagePassives.LookDownMessage", "&cYou fail to break your fall with bending. Try looking down as you hit the ground to cushion your fall!");
 			config.addDefault("Extras.Water.NightMessage", "Your waterbending has become empowered due to the moon rising.");
 			config.addDefault("Extras.Water.DayMessage", "You feel the empowering of your waterbending subside as the moon sets.");
 			config.addDefault("Extras.Fire.NightMessage", "You feel the empowering of your firebending subside as the sun sets.");
@@ -772,6 +773,8 @@ public class ConfigManager {
 			config.addDefault("Properties.GlobalCooldown", 500);
 			config.addDefault("Properties.PlayerDataUnloadTime", 1000 * 60 * 5);
 			config.addDefault("Properties.TogglePassivesWithAllBending", true);
+			config.addDefault("Properties.FallDamagePassives.RequireLookingDown", true);
+			config.addDefault("Properties.FallDamagePassives.MinimumPitch", 60.0);
 			config.addDefault("Properties.SeaLevel", 62);
 			config.addDefault("Properties.ChooseCooldown", 0L);
 			config.addDefault("Properties.MaxPresets", 10);

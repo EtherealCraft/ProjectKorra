@@ -25,7 +25,11 @@ public class DensityShift extends EarthAbility implements PassiveAbility {
 		super(player);
 	}
 
-	public static boolean softenLanding(final Player player) {
+	/**
+	 * Checks if the player is landing on something DensityShift can soften,
+	 * without changing any blocks.
+	 */
+	public static boolean canSoftenLanding(final Player player) {
 		if (Commands.isToggledForAll && ConfigManager.defaultConfig.get().getBoolean("Properties.TogglePassivesWithAllBending")) {
 			return false;
 		}
@@ -35,6 +39,19 @@ public class DensityShift extends EarthAbility implements PassiveAbility {
 		if (bPlayer == null) {
 			return false;
 		} else if (bPlayer.canMetalbend() && ElementalAbility.isMetalBlock(block)) {
+			return true;
+		}
+
+		return ElementalAbility.isEarth(block) || (TempBlock.isTempBlock(block) && EarthAbility.isEarthbendable(TempBlock.get(block).getBlock().getType(), true, true, false)) || EarthAbility.isEarthbendable(block.getType(), true, true, false) || ElementalAbility.isTransparent(player, block);
+	}
+
+	public static boolean softenLanding(final Player player) {
+		if (!canSoftenLanding(player)) {
+			return false;
+		}
+
+		final Block block = player.getLocation().getBlock().getRelative(BlockFace.DOWN);
+		if (BendingPlayer.getBendingPlayer(player).canMetalbend() && ElementalAbility.isMetalBlock(block)) {
 			return true;
 		}
 
@@ -62,10 +79,9 @@ public class DensityShift extends EarthAbility implements PassiveAbility {
 				}
 			}
 
-			return true;
 		}
 
-		return (TempBlock.isTempBlock(block) && EarthAbility.isEarthbendable(TempBlock.get(block).getBlock().getType(), true, true, false)) || EarthAbility.isEarthbendable(block.getType(), true, true, false) || ElementalAbility.isTransparent(player, block);
+		return true;
 	}
 
 	public static boolean isPassiveSand(final Block block) {

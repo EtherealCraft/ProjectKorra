@@ -962,33 +962,45 @@ public class PKListener implements Listener {
 				}
 			}
 
-			CoreAbility gd = CoreAbility.getAbility(GracefulDescent.class);
-			CoreAbility ds = CoreAbility.getAbility(DensityShift.class);
-			CoreAbility hs = CoreAbility.getAbility(HydroSink.class);
-			CoreAbility ab = CoreAbility.getAbility(Acrobatics.class);
-
 			if (event.getCause() == DamageCause.FALL) {
-				event.setCancelled((gd != null && bPlayer.hasElement(Element.AIR) && bPlayer.canBendPassive(gd) && bPlayer.canUsePassive(gd) && gd.isEnabled() && PassiveManager.hasPassive(player, gd))
-						|| (ds != null && bPlayer.hasElement(Element.EARTH) && bPlayer.canBendPassive(ds) && bPlayer.canUsePassive(ds) && ds.isEnabled() && PassiveManager.hasPassive(player, ds) && DensityShift.softenLanding(player))
-						|| (hs != null && bPlayer.hasElement(Element.WATER) && bPlayer.canBendPassive(hs) && bPlayer.canUsePassive(hs) && hs.isEnabled() && PassiveManager.hasPassive(player, hs) && HydroSink.applyNoFall(player)));
-			}
+				final CoreAbility hs = CoreAbility.getAbility(HydroSink.class);
 
-			if (ab != null && bPlayer.hasElement(Element.CHI) && event.getCause() == DamageCause.FALL && bPlayer.canBendPassive(ab) && bPlayer.canUsePassive(ab) && ab.isEnabled() && PassiveManager.hasPassive(player, ab)) {
-				final double initdamage = event.getDamage();
-				final double newdamage = event.getDamage() * Acrobatics.getFallReductionFactor();
-				final double finaldamage = initdamage - newdamage;
-				event.setDamage(finaldamage);
-				if (finaldamage <= 0.4) {
+				final boolean gracefulDescent = canUseFallPassive(bPlayer, CoreAbility.getAbility(GracefulDescent.class));
+				final boolean densityShift = canUseFallPassive(bPlayer, CoreAbility.getAbility(DensityShift.class)) && DensityShift.canSoftenLanding(player);
+				final boolean acrobatics = canUseFallPassive(bPlayer, CoreAbility.getAbility(Acrobatics.class));
+				final boolean canSoftenFall = PassiveManager.canSoftenFall(player);
+				Element softenedBy = null;
+
+				if (canSoftenFall && gracefulDescent) {
+					softenedBy = Element.AIR;
 					event.setCancelled(true);
+				} else if (canSoftenFall && densityShift && DensityShift.softenLanding(player)) {
+					softenedBy = Element.EARTH;
+					event.setCancelled(true);
+				} else if (canUseFallPassive(bPlayer, hs) && HydroSink.applyNoFall(player)) {
+					event.setCancelled(true);
+				} else if (canSoftenFall && acrobatics) {
+					softenedBy = Element.CHI;
+					final double initdamage = event.getDamage();
+					final double newdamage = event.getDamage() * Acrobatics.getFallReductionFactor();
+					final double finaldamage = initdamage - newdamage;
+					event.setDamage(finaldamage);
+					if (finaldamage <= 0.4) {
+						event.setCancelled(true);
+					}
 				}
-			}
 
-			if (event.getCause() == DamageCause.FALL) {
 				final Flight flight = Manager.getManager(FlightHandler.class).getInstance(player);
 				if (flight != null) {
 					if (flight.getPlayer() == flight.getSource()) {
 						event.setCancelled(true);
 					}
+				}
+
+				if (softenedBy != null) {
+					PassiveManager.playSoftLandingParticles(player, softenedBy);
+				} else if (!canSoftenFall && !event.isCancelled() && (gracefulDescent || densityShift || acrobatics)) {
+					PassiveManager.sendLookDownMessage(player);
 				}
 			}
 
@@ -1003,6 +1015,10 @@ public class PKListener implements Listener {
 				event.setCancelled(true);
 			}
 		}
+	}
+
+	private static boolean canUseFallPassive(final BendingPlayer bPlayer, final CoreAbility passive) {
+		return passive != null && passive.isEnabled() && bPlayer.hasElement(passive.getElement()) && bPlayer.canBendPassive(passive) && bPlayer.canUsePassive(passive) && PassiveManager.hasPassive(bPlayer.getPlayer(), passive);
 	}
 
 	@EventHandler(priority = EventPriority.MONITOR)
@@ -1653,7 +1669,7 @@ public class PKListener implements Listener {
 					} else if (abil.equalsIgnoreCase("Extraction")) {
 						new Extraction(player);
 					} else if (abil.equalsIgnoreCase("LavaFlow")) {
-						new LavaFlow(player, LavaFlow.AbilityType.SHIFT);
+						new LavaFlow(player, AbilityType.SHIFT);
 					} else if (abil.equalsIgnoreCase("EarthSmash")) {
 						new EarthSmash(player, ClickType.SHIFT_DOWN);
 					} else if (abil.equalsIgnoreCase("MetalClips")) {
@@ -2290,7 +2306,7 @@ public class PKListener implements Listener {
 					&& !EnchantmentTarget.ARMOR.includes(player.getInventory().getItemInMainHand()))
 			{
 				if (player.getInventory().getItemInMainHand().hasItemMeta() && player.getInventory().getItemInMainHand().getItemMeta() != null) {
-					String tryingToEquipDisplayName = net.md_5.bungee.api.ChatColor.stripColor(player.getInventory().getItemInMainHand().getItemMeta().getDisplayName());
+					String tryingToEquipDisplayName = ChatColor.stripColor(player.getInventory().getItemInMainHand().getItemMeta().getDisplayName());
 					if (customClothingDisplayNames.stream().noneMatch(tryingToEquipDisplayName::contains)) {
 						return;
 					}

@@ -111,7 +111,8 @@ public class BendingManager implements Runnable {
 	public void run() {
 		this.interval = System.currentTimeMillis() - this.time;
 		this.time = System.currentTimeMillis();
-		ProjectKorra.time_step = this.interval;
+		// Two ticks can run within the same millisecond when the server is catching up. A step of 0 would stop abilities from moving
+		ProjectKorra.time_step = Math.max(1, this.interval);
 
 		CoreAbility.progressAll();
 		TempPotionEffect.progressAll();

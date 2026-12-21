@@ -14,6 +14,10 @@ class LWC extends RegionProtectionBase {
     @Override
     public boolean isRegionProtectedReal(Player player, Location location, CoreAbility ability, boolean igniteAbility, boolean explosiveAbility) {
         final com.griefcraft.lwc.LWC lwc2 = com.griefcraft.lwc.LWC.getInstance();
+        // LWC clears its instance when it is disabled, e.g. while the server is shutting down
+        if (lwc2 == null) {
+            return false;
+        }
         final Protection protection = lwc2.getProtectionCache().getProtection(location.getBlock());
         if (protection != null) {
             if (!lwc2.canAccessProtection(player, protection)) {

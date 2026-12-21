@@ -139,12 +139,17 @@ public class AirSwipe extends AirAbility {
 			Location location = this.streams.get(direction);
 			if (direction != null && location != null) {
 
-				BlockIterator blocks = new BlockIterator(this.getLocation().getWorld(), location.toVector(), direction, 0, (int) Math.ceil(direction.clone().multiply(speed).length()));
+				final int distance = (int) Math.ceil(direction.clone().multiply(speed).length());
 
-				while (blocks.hasNext()) {
-					if(!checkLocation(blocks.next(), direction)) {
-						this.streams.remove(direction);
-						break;
+				// BlockIterator treats a max distance of 0 as unlimited, which would loop forever
+				if (distance > 0) {
+					BlockIterator blocks = new BlockIterator(this.getLocation().getWorld(), location.toVector(), direction, 0, distance);
+
+					while (blocks.hasNext()) {
+						if(!checkLocation(blocks.next(), direction)) {
+							this.streams.remove(direction);
+							break;
+						}
 					}
 				}
 				

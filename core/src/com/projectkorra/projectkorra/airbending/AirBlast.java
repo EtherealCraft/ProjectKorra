@@ -211,9 +211,14 @@ public class AirBlast extends AirAbility {
 			playAirbendingSound(this.location);
 		}
 
-		BlockIterator blocks = new BlockIterator(this.getLocation().getWorld(), this.location.toVector(), this.direction, 0, (int) Math.ceil(this.direction.clone().multiply(speedFactor).length()));
+		final int distance = (int) Math.ceil(this.direction.clone().multiply(speedFactor).length());
 
-		while (blocks.hasNext() && checkLocation(blocks.next()));
+		// BlockIterator treats a max distance of 0 as unlimited, which would loop forever
+		if (distance > 0) {
+			BlockIterator blocks = new BlockIterator(this.getLocation().getWorld(), this.location.toVector(), this.direction, 0, distance);
+
+			while (blocks.hasNext() && checkLocation(blocks.next()));
+		}
 		
 		this.location.add(this.direction.clone().multiply(speedFactor));
 	}
